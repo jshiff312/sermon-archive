@@ -413,7 +413,8 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--canyon-red); out
 
       const link = safeHttpUrl(s.link);
       if (link) {
-        const anchor = el('a', '', 'Listen to the podcast');
+        const isApple = new URL(link).hostname === 'podcasts.apple.com';
+        const anchor = el('a', '', isApple ? 'Listen on Apple Podcasts' : 'Listen to the podcast');
         anchor.href = link;
         anchor.target = '_blank';
         anchor.rel = 'noopener noreferrer';
