@@ -1,2 +1,0 @@
-# sermon-archive
-Sermon Archive
