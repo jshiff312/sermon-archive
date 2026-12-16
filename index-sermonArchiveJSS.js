@@ -345,27 +345,27 @@
    * Reading view (a custom element so its styles stay separate from the page)
    * ===================================================================== */
   const VIEW_CSS = `
-:host { display:block; color:var(--canyon-dark); }
+:host { display:block; color:var(--ink); }
 article { overflow-wrap:anywhere; }
 h1 { font:700 clamp(1.8rem,4vw,2.7rem)/1.15 Georgia,serif; margin:0 0 1rem; }
 .meta { color:var(--muted); font-size:.95rem; margin:.4rem 0; }
-.meta strong { color:var(--canyon-dark); font-weight:600; }
-a { color:var(--canyon-red); text-underline-offset:3px; display:inline-block; padding:.55rem 0; margin-right:1rem; }
+.meta strong { color:var(--ink); font-weight:600; }
+a { color:var(--accent); text-underline-offset:3px; display:inline-block; padding:.55rem 0; margin-right:1rem; }
 section { border-top:1px solid var(--border); margin-top:1.5rem; padding-top:.75rem; }
-h2 { color:var(--canyon-red); font:700 1.3rem/1.4 Georgia,serif; margin:.5rem 0 1rem; }
+h2 { color:var(--accent); font:700 1.3rem/1.4 Georgia,serif; margin:.5rem 0 1rem; }
 p { font-size:1.08rem; line-height:1.65; margin:.65rem 0; }
 .stamp { color:var(--muted); font-size:.85rem; margin-right:.6em; white-space:nowrap; }
 .speaker { font-weight:700; margin-right:.4em; }
 .notice { color:var(--muted); }
 mark { color:inherit; background:#ffe08a; border-radius:3px; padding:0 1px; }
-mark.current { background:#ffc83d; outline:2px solid var(--canyon-red); }
+mark.current { background:#ffc83d; outline:2px solid var(--accent); }
 .controls { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:16px 0; }
-.controls button { font:inherit; color:var(--canyon-dark); background:white; border:1px solid var(--border); border-radius:8px; padding:8px 12px; min-height:44px; cursor:pointer; text-align:left; }
-.controls button[aria-pressed=true] { background:var(--canyon-sand); }
+.controls button { font:inherit; color:var(--ink); background:white; border:1px solid var(--border); border-radius:8px; padding:8px 12px; min-height:44px; cursor:pointer; text-align:left; }
+.controls button[aria-pressed=true] { background:var(--tint); }
 .controls button:disabled { opacity:.45; cursor:default; }
 .match-status { color:var(--muted); font-size:.95rem; }
 .large-text p:not(.meta) { font-size:1.4rem; line-height:1.65; }
-button:focus-visible, a:focus-visible { outline:3px solid var(--canyon-red); outline-offset:2px; }
+button:focus-visible, a:focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
 @media (max-width:750px) { p:not(.meta) { font-size:1rem; } }
 @media print {
   :host { color:black; } .controls { display:none!important; }
@@ -501,12 +501,12 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--canyon-red); out
 .sermon-navigation-shell.navigation-active { display:grid; grid-template-columns:44px minmax(0,1fr) 44px; gap:8px; align-items:start; }
 .sermon-navigation-shell.navigation-active > .sermon-navigation-arrow {
   display:flex; align-items:center; justify-content:center; position:sticky; top:calc(50vh - 22px); align-self:start; z-index:2;
-  width:44px; height:44px; padding:0; border:1px solid var(--canyon-red); border-radius:50%;
-  background:var(--canyon-red); color:white; cursor:pointer; box-shadow:0 2px 5px #0002;
+  width:44px; height:44px; padding:0; border:1px solid var(--accent); border-radius:50%;
+  background:var(--accent); color:white; cursor:pointer; box-shadow:0 2px 5px #0002;
 }
 .sermon-navigation-arrow > svg { display:block; width:20px; height:20px; flex:none; pointer-events:none; }
 .sermon-navigation-shell > .sermon-navigation-arrow:disabled { opacity:.35; cursor:default; }
-.sermon-navigation-shell > .sermon-navigation-arrow:focus-visible { outline:3px solid var(--canyon-orange); outline-offset:2px; }
+.sermon-navigation-shell > .sermon-navigation-arrow:focus-visible { outline:3px solid var(--accent-light); outline-offset:2px; }
 @media screen and (max-width:750px) {
   #reading .sermon-navigation-shell.navigation-active { margin-inline:-20px; grid-template-columns:32px minmax(0,1fr) 32px; gap:4px; }
   #reading .sermon-navigation-shell.navigation-active > .sermon-navigation-arrow { width:32px; }
