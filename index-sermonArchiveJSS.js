@@ -10,7 +10,9 @@
   'use strict';
 
   const DATA_DIR = './data';
-  const PAGE_SIZE = 100;           // sermons drawn at a time in the list
+  const PAGE_SIZES = [25, 50, 100, 'all'];   // choices in the "Per page" menu
+  const DEFAULT_PAGE_SIZE = 25;
+  const PAGE_SIZE_KEY = 'sermonArchivePageSize';
   const PHRASE_CHECK_LIMIT = 150;  // most transcripts downloaded to verify an exact phrase
   const FETCH_PARALLEL = 6;
   const TRANSCRIPT_CACHE_MAX = 200;
@@ -561,7 +563,6 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--canyon-red); out
   const searchInput = $('#search');
   const scriptureInput = $('#scripture');
   const clearButton = $('#clear');
-  const moreButton = $('#more');
   const backButton = $('#back');
   const filterSummary = $('#filter-summary');
   const filtersEl = $('#filters');
@@ -580,7 +581,9 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--canyon-red); out
   let byId = new Map();
   let currentList = [];
   let snippets = new Map();
-  let shown = PAGE_SIZE;
+  let pageSize = DEFAULT_PAGE_SIZE;
+  let page = 0;                     // current page, counting from 0
+  let pagers = [];
   let selected = null;
   let selectedRow = null;
   let refreshToken = 0;
@@ -650,19 +653,97 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--canyon-red); out
     return button;
   }
 
+  // How many sermons one page holds ("All" = the whole list on a single page).
+  const perPage = () => (pageSize === 'all' ? Math.max(currentList.length, 1) : pageSize);
+
   function renderResults() {
     selectedRow = null;
-    resultsEl.replaceChildren(...currentList.slice(0, shown).map(makeRow));
+    const size = perPage();
+    const pages = Math.max(1, Math.ceil(currentList.length / size));
+    page = Math.min(page, pages - 1);
+    const first = page * size;
+    resultsEl.replaceChildren(...currentList.slice(first, first + size).map(makeRow));
     if (!currentList.length) resultsEl.textContent = 'No matching sermons. Try another search or clear the filters.';
-    const left = currentList.length - shown;
-    moreButton.hidden = left <= 0;
-    if (left > 0) moreButton.textContent = `Show ${Math.min(PAGE_SIZE, left)} more`;
+    updatePagers(pages);
     updateNavigation();
+  }
+
+  /* ---- pages ---- */
+  function loadPageSize() {
+    try {
+      const raw = localStorage.getItem(PAGE_SIZE_KEY);
+      const saved = raw === 'all' ? 'all' : Number(raw);
+      if (PAGE_SIZES.includes(saved)) return saved;
+    } catch (err) { /* storage unavailable: use the default */ }
+    return DEFAULT_PAGE_SIZE;
+  }
+
+  function goToPage(n) {
+    const pages = Math.max(1, Math.ceil(currentList.length / perPage()));
+    page = Math.min(Math.max(n, 0), pages - 1);
+    renderResults();
+    pagers[0].root.scrollIntoView({ block: 'start' });
+  }
+
+  function setPageSize(size) {
+    const firstShown = page * perPage();      // keep the same sermons in view
+    pageSize = size;
+    try { localStorage.setItem(PAGE_SIZE_KEY, String(size)); } catch (err) { /* not saved */ }
+    page = size === 'all' ? 0 : Math.floor(firstShown / size);
+    renderResults();
+  }
+
+  function makePager() {
+    const root = el('nav', 'pager');
+    root.setAttribute('aria-label', 'Pages of results');
+
+    const prev = el('button', '', 'Prev');
+    const next = el('button', '', 'Next');
+    prev.type = next.type = 'button';
+    prev.setAttribute('aria-label', 'Previous page');
+    next.setAttribute('aria-label', 'Next page');
+
+    const pageSelect = document.createElement('select');
+    pageSelect.setAttribute('aria-label', 'Page number');
+    const count = el('span');
+    const pageLabel = el('label');
+    pageLabel.append('Page ', pageSelect, ' of ', count);
+
+    const sizeSelect = document.createElement('select');
+    sizeSelect.setAttribute('aria-label', 'Sermons per page');
+    for (const n of PAGE_SIZES) sizeSelect.add(new Option(n === 'all' ? 'All' : String(n), String(n)));
+    const sizeLabel = el('label');
+    sizeLabel.append('Per page ', sizeSelect);
+
+    root.append(prev, pageLabel, next, sizeLabel);
+    prev.addEventListener('click', () => goToPage(page - 1));
+    next.addEventListener('click', () => goToPage(page + 1));
+    pageSelect.addEventListener('change', () => goToPage(Number(pageSelect.value)));
+    sizeSelect.addEventListener('change', () => setPageSize(sizeSelect.value === 'all' ? 'all' : Number(sizeSelect.value)));
+    return { root, prev, next, pageLabel, pageSelect, count, sizeSelect };
+  }
+
+  function updatePagers(pages) {
+    const visible = currentList.length > PAGE_SIZES[0];
+    for (const p of pagers) {
+      p.root.hidden = !visible;
+      if (!visible) continue;
+      p.prev.hidden = p.next.hidden = p.pageLabel.hidden = pages <= 1;
+      if (p.pageSelect.options.length !== pages) {
+        p.pageSelect.replaceChildren(...Array.from({ length: pages }, (_, i) => new Option(String(i + 1), String(i))));
+      }
+      p.pageSelect.value = String(page);
+      p.pageSelect.disabled = pages <= 1;
+      p.count.textContent = fmt(pages);
+      p.prev.disabled = page <= 0;
+      p.next.disabled = page >= pages - 1;
+      p.sizeSelect.value = String(pageSize);
+    }
   }
 
   function setList(list, message) {
     currentList = list;
-    shown = PAGE_SIZE;
+    page = 0;
     statusEl.textContent = message;
     if (selected && !list.includes(selected)) clearSelection();
     renderResults();
@@ -708,6 +789,8 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--canyon-red); out
   async function openSermon(s, row) {
     if (!(isNarrow() && app.classList.contains('reading'))) savedScroll = window.scrollY;
     selected = s;
+    const index = currentList.indexOf(s);
+    if (index >= 0 && Math.floor(index / perPage()) !== page) { page = Math.floor(index / perPage()); renderResults(); }
     selectedRow = row || resultsEl.querySelector(`[data-id="${CSS.escape(s.id)}"]`);
     for (const b of resultsEl.querySelectorAll('button[aria-pressed]')) b.setAttribute('aria-pressed', String(b === selectedRow));
 
@@ -734,7 +817,6 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--canyon-red); out
     const index = currentList.indexOf(selected);
     const target = currentList[index + direction];
     if (!target) return;
-    if (index + direction >= shown) { shown = index + direction + 1; renderResults(); }
     openSermon(target);
     requestAnimationFrame(() => detailEl.scrollIntoView({ block: 'start', behavior: 'instant' }));
   }
@@ -764,6 +846,11 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--canyon-red); out
 
   async function start() {
     navigation = makeNavigationShell(detailEl, step);
+    $('#more')?.remove();                      // replaced by the page controls
+    pageSize = loadPageSize();
+    pagers = [makePager(), makePager()];
+    resultsEl.before(pagers[0].root);
+    resultsEl.after(pagers[1].root);
     try {
       const response = await fetch(`${DATA_DIR}/sermons.json`, { cache: 'no-cache' });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -796,7 +883,6 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--canyon-red); out
         for (const s of selects) if (s.dataset.filter) s.value = '';
         refresh();
       });
-      moreButton.addEventListener('click', () => { shown += PAGE_SIZE; renderResults(); });
       backButton.addEventListener('click', () => {
         app.classList.remove('reading');
         selectedRow?.focus({ preventScroll: true });
