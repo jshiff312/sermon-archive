@@ -712,6 +712,14 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--accent); outline
     renderResults();
   }
 
+  // Compact page controls. ":not(#_)" lets these rules win over the site's general button/select styles.
+  const PAGER_CSS = `
+nav.pager:not(#_) { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:6px 8px; margin:8px 0; padding:0; }
+nav.pager:not(#_) label { display:inline-flex; flex:0 0 auto; align-items:center; gap:4px; width:auto; margin:0; font-size:.875rem; white-space:nowrap; }
+nav.pager:not(#_) :is(button, select) { flex:0 0 auto; width:auto; min-width:0; min-height:34px; height:34px; margin:0; padding:0 8px; font-size:.875rem; line-height:1; }
+nav.pager:not(#_)[hidden], nav.pager:not(#_) [hidden] { display:none; }
+`;
+
   function makePager() {
     const root = el('nav', 'pager');
     root.setAttribute('aria-label', 'Pages of results');
@@ -869,6 +877,7 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--accent); outline
     navigation = makeNavigationShell(detailEl, step);
     $('#more')?.remove();                      // replaced by the page controls
     pageSize = loadPageSize();
+    document.head.append(el('style', '', PAGER_CSS));
     pagers = [makePager(), makePager()];
     resultsEl.before(pagers[0].root);
     resultsEl.after(pagers[1].root);
