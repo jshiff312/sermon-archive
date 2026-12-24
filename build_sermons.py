@@ -44,12 +44,13 @@ FIELDS = {
     "category": ("category", "type"),
     "length": ("length", "duration"),
     "link": ("link", "podcast link", "podcast", "audio", "url"),
+    "link2": ("link2", "link 2", "episode webpage", "episode page", "episode link", "episode url"),
 }
 LABEL_TO_FIELD = {label: field for field, labels in FIELDS.items() for label in labels}
 
 # "**Title:** text", "Title: text", "- Title: text" all work.
 HEADER_RE = re.compile(
-    r"^\s*(?:[-*#>]+\s*)?(?:\*\*|__)?\s*([A-Za-z][A-Za-z ]{0,40}?)\s*(?:\*\*|__)?\s*:\s*(?:\*\*|__)?\s*(.*?)\s*$"
+    r"^\s*(?:[-*#>]+\s*)?(?:\*\*|__)?\s*([A-Za-z][A-Za-z0-9 ]{0,40}?)\s*(?:\*\*|__)?\s*:\s*(?:\*\*|__)?\s*(.*?)\s*$"
 )
 
 # Words too common to be worth indexing. The website reads this list from
@@ -210,6 +211,7 @@ def main():
             "category": meta.get("category", ""),
             "length": meta.get("length", ""),
             "link": meta.get("link", ""),
+            "link2": meta.get("link2", ""),
         })
         transcripts.append(transcript)
 
