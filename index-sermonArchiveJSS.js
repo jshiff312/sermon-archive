@@ -413,11 +413,17 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--accent); outline
       meta('Category', s.category);
       meta('Length', s.length);
 
-      const link = safeHttpUrl(s.link);
-      if (link) {
-        const isApple = new URL(link).hostname === 'podcasts.apple.com';
-        const anchor = el('a', '', isApple ? 'Listen on Apple Podcasts' : 'Listen to the podcast');
-        anchor.href = link;
+      const podcast = safeHttpUrl(s.link);
+      const episode = safeHttpUrl(s.link2);
+      const links = [];
+      if (podcast) {
+        const isApple = new URL(podcast).hostname === 'podcasts.apple.com';
+        links.push([podcast, isApple ? 'Listen on Apple Podcasts' : 'Listen to the podcast']);
+      }
+      if (episode) links.push([episode, 'Episode Webpage']);
+      for (const [href, text] of links) {
+        const anchor = el('a', '', text);
+        anchor.href = href;
         anchor.target = '_blank';
         anchor.rel = 'noopener noreferrer';
         a.append(anchor);
