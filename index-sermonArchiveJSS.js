@@ -4,13 +4,15 @@
  * Loads data/sermons.json (small, one record per sermon) when the page opens.
  * Transcripts are downloaded one at a time, only when a sermon is opened or
  * when an exact-phrase search needs to double-check a handful of them.
- * Transcript word search uses the pre-built index in data/index/ (see build_sermons.py).
+ * Word search covers sermon titles and transcripts, using the pre-built index in data/index/ (see build_sermons.py).
  */
 (() => {
   'use strict';
 
   const DATA_DIR = './data';
-  const PAGE_SIZE = 100;           // sermons drawn at a time in the list
+  const PAGE_SIZES = [25, 50, 100, 'all'];   // choices in the "Per page" menu
+  const DEFAULT_PAGE_SIZE = 25;
+  const PAGE_SIZE_KEY = 'sermonArchivePageSize';
   const PHRASE_CHECK_LIMIT = 150;  // most transcripts downloaded to verify an exact phrase
   const FETCH_PARALLEL = 6;
   const TRANSCRIPT_CACHE_MAX = 200;
@@ -269,8 +271,13 @@
           if (!isCurrent()) return;
           try {
             const text = await getTranscript(sermon);
-            const found = regexes.map((re) => re.exec(text));
-            if (found.every(Boolean)) { verified.add(sermon.n); snippets.set(sermon.n, makeSnippet(text, found[0])); }
+            const inText = regexes.map((re) => re.exec(text));
+            const inTitle = regexes.map((re) => re.exec(sermon.title));
+            // every phrase must appear in the title or in the transcript
+            if (regexes.every((_, i) => inText[i] || inTitle[i])) {
+              verified.add(sermon.n);
+              if (inText[0]) snippets.set(sermon.n, makeSnippet(text, inText[0]));
+            }
           } catch (err) { /* a missing file counts as no match */ }
           done += 1;
           onProgress(`Checking exact wording: ${done} of ${list.length} transcripts\u2026`);
@@ -343,27 +350,27 @@
    * Reading view (a custom element so its styles stay separate from the page)
    * ===================================================================== */
   const VIEW_CSS = `
-:host { display:block; color:var(--canyon-dark); }
+:host { display:block; color:var(--ink); }
 article { overflow-wrap:anywhere; }
 h1 { font:700 clamp(1.8rem,4vw,2.7rem)/1.15 Georgia,serif; margin:0 0 1rem; }
 .meta { color:var(--muted); font-size:.95rem; margin:.4rem 0; }
-.meta strong { color:var(--canyon-dark); font-weight:600; }
-a { color:var(--canyon-red); text-underline-offset:3px; display:inline-block; padding:.55rem 0; margin-right:1rem; }
+.meta strong { color:var(--ink); font-weight:600; }
+a { color:var(--accent); text-underline-offset:3px; display:inline-block; padding:.55rem 0; margin-right:1rem; }
 section { border-top:1px solid var(--border); margin-top:1.5rem; padding-top:.75rem; }
-h2 { color:var(--canyon-red); font:700 1.3rem/1.4 Georgia,serif; margin:.5rem 0 1rem; }
+h2 { color:var(--accent); font:700 1.3rem/1.4 Georgia,serif; margin:.5rem 0 1rem; }
 p { font-size:1.08rem; line-height:1.65; margin:.65rem 0; }
 .stamp { color:var(--muted); font-size:.85rem; margin-right:.6em; white-space:nowrap; }
 .speaker { font-weight:700; margin-right:.4em; }
 .notice { color:var(--muted); }
 mark { color:inherit; background:#ffe08a; border-radius:3px; padding:0 1px; }
-mark.current { background:#ffc83d; outline:2px solid var(--canyon-red); }
+mark.current { background:#ffc83d; outline:2px solid var(--accent); }
 .controls { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:16px 0; }
-.controls button { font:inherit; color:var(--canyon-dark); background:white; border:1px solid var(--border); border-radius:8px; padding:8px 12px; min-height:44px; cursor:pointer; text-align:left; }
-.controls button[aria-pressed=true] { background:var(--canyon-sand); }
+.controls button { font:inherit; color:var(--ink); background:white; border:1px solid var(--border); border-radius:8px; padding:8px 12px; min-height:44px; cursor:pointer; text-align:left; }
+.controls button[aria-pressed=true] { background:var(--tint); }
 .controls button:disabled { opacity:.45; cursor:default; }
 .match-status { color:var(--muted); font-size:.95rem; }
 .large-text p:not(.meta) { font-size:1.4rem; line-height:1.65; }
-button:focus-visible, a:focus-visible { outline:3px solid var(--canyon-red); outline-offset:2px; }
+button:focus-visible, a:focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
 @media (max-width:750px) { p:not(.meta) { font-size:1rem; } }
 @media print {
   :host { color:black; } .controls { display:none!important; }
@@ -411,10 +418,17 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--canyon-red); out
       meta('Category', s.category);
       meta('Length', s.length);
 
-      const link = safeHttpUrl(s.link);
-      if (link) {
-        const anchor = el('a', '', 'Listen to the podcast');
-        anchor.href = link;
+      const podcast = safeHttpUrl(s.link);
+      const episode = safeHttpUrl(s.link2);
+      const links = [];
+      if (podcast) {
+        const isApple = new URL(podcast).hostname === 'podcasts.apple.com';
+        links.push([podcast, isApple ? 'Listen on Apple Podcasts' : 'Listen to the podcast']);
+      }
+      if (episode) links.push([episode, 'Episode Webpage']);
+      for (const [href, text] of links) {
+        const anchor = el('a', '', text);
+        anchor.href = href;
         anchor.target = '_blank';
         anchor.rel = 'noopener noreferrer';
         a.append(anchor);
@@ -442,6 +456,14 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--canyon-red); out
       this.transcriptSection = el('section');
       this.transcriptSection.append(el('h2', '', 'Transcript'), el('p', 'notice', 'Loading transcript\u2026'));
       a.append(this.transcriptSection);
+    }
+
+    setTitleHighlight(regex) {
+      const heading = this.article.querySelector('h1');
+      if (!heading || !regex) return;
+      const text = heading.textContent;
+      heading.replaceChildren();
+      appendHighlighted(heading, text, regex);
     }
 
     setError(message) {
@@ -498,12 +520,12 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--canyon-red); out
 .sermon-navigation-shell.navigation-active { display:grid; grid-template-columns:44px minmax(0,1fr) 44px; gap:8px; align-items:start; }
 .sermon-navigation-shell.navigation-active > .sermon-navigation-arrow {
   display:flex; align-items:center; justify-content:center; position:sticky; top:calc(50vh - 22px); align-self:start; z-index:2;
-  width:44px; height:44px; padding:0; border:1px solid var(--canyon-red); border-radius:50%;
-  background:var(--canyon-red); color:white; cursor:pointer; box-shadow:0 2px 5px #0002;
+  width:44px; height:44px; padding:0; border:1px solid var(--accent); border-radius:50%;
+  background:var(--accent); color:white; cursor:pointer; box-shadow:0 2px 5px #0002;
 }
 .sermon-navigation-arrow > svg { display:block; width:20px; height:20px; flex:none; pointer-events:none; }
 .sermon-navigation-shell > .sermon-navigation-arrow:disabled { opacity:.35; cursor:default; }
-.sermon-navigation-shell > .sermon-navigation-arrow:focus-visible { outline:3px solid var(--canyon-orange); outline-offset:2px; }
+.sermon-navigation-shell > .sermon-navigation-arrow:focus-visible { outline:3px solid var(--accent-light); outline-offset:2px; }
 @media screen and (max-width:750px) {
   #reading .sermon-navigation-shell.navigation-active { margin-inline:-20px; grid-template-columns:32px minmax(0,1fr) 32px; gap:4px; }
   #reading .sermon-navigation-shell.navigation-active > .sermon-navigation-arrow { width:32px; }
@@ -560,14 +582,13 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--canyon-red); out
   const searchInput = $('#search');
   const scriptureInput = $('#scripture');
   const clearButton = $('#clear');
-  const moreButton = $('#more');
   const backButton = $('#back');
   const filterSummary = $('#filter-summary');
   const filtersEl = $('#filters');
   const filtersDetails = filterSummary.closest('details');
 
   const WELCOME = 'Select a sermon to read its transcript.';
-  const state = { search: '', scripture: '', sort: 'newest', pastor: '', church: '', series: '', category: '' };
+  const state = { search: '', scripture: '', sort: 'oldest', pastor: '', church: '', series: '', category: '' };
   const FILTERS = [
     { key: 'pastor', label: 'Pastor', lookup: 'pastors' },
     { key: 'church', label: 'Church', lookup: 'churches' },
@@ -579,7 +600,9 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--canyon-red); out
   let byId = new Map();
   let currentList = [];
   let snippets = new Map();
-  let shown = PAGE_SIZE;
+  let pageSize = DEFAULT_PAGE_SIZE;
+  let page = 0;                     // current page, counting from 0
+  let pagers = [];
   let selected = null;
   let selectedRow = null;
   let refreshToken = 0;
@@ -649,19 +672,97 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--canyon-red); out
     return button;
   }
 
+  // How many sermons one page holds ("All" = the whole list on a single page).
+  const perPage = () => (pageSize === 'all' ? Math.max(currentList.length, 1) : pageSize);
+
   function renderResults() {
     selectedRow = null;
-    resultsEl.replaceChildren(...currentList.slice(0, shown).map(makeRow));
+    const size = perPage();
+    const pages = Math.max(1, Math.ceil(currentList.length / size));
+    page = Math.min(page, pages - 1);
+    const first = page * size;
+    resultsEl.replaceChildren(...currentList.slice(first, first + size).map(makeRow));
     if (!currentList.length) resultsEl.textContent = 'No matching sermons. Try another search or clear the filters.';
-    const left = currentList.length - shown;
-    moreButton.hidden = left <= 0;
-    if (left > 0) moreButton.textContent = `Show ${Math.min(PAGE_SIZE, left)} more`;
+    updatePagers(pages);
     updateNavigation();
+  }
+
+  /* ---- pages ---- */
+  function loadPageSize() {
+    try {
+      const raw = localStorage.getItem(PAGE_SIZE_KEY);
+      const saved = raw === 'all' ? 'all' : Number(raw);
+      if (PAGE_SIZES.includes(saved)) return saved;
+    } catch (err) { /* storage unavailable: use the default */ }
+    return DEFAULT_PAGE_SIZE;
+  }
+
+  function goToPage(n) {
+    const pages = Math.max(1, Math.ceil(currentList.length / perPage()));
+    page = Math.min(Math.max(n, 0), pages - 1);
+    renderResults();
+    pagers[0].root.scrollIntoView({ block: 'start' });
+  }
+
+  function setPageSize(size) {
+    const firstShown = page * perPage();      // keep the same sermons in view
+    pageSize = size;
+    try { localStorage.setItem(PAGE_SIZE_KEY, String(size)); } catch (err) { /* not saved */ }
+    page = size === 'all' ? 0 : Math.floor(firstShown / size);
+    renderResults();
+  }
+
+  function makePager() {
+    const root = el('nav', 'pager');
+    root.setAttribute('aria-label', 'Pages of results');
+
+    const prev = el('button', '', 'Prev');
+    const next = el('button', '', 'Next');
+    prev.type = next.type = 'button';
+    prev.setAttribute('aria-label', 'Previous page');
+    next.setAttribute('aria-label', 'Next page');
+
+    const pageSelect = document.createElement('select');
+    pageSelect.setAttribute('aria-label', 'Page number');
+    const count = el('span');
+    const pageLabel = el('label');
+    pageLabel.append('Page ', pageSelect, ' of ', count);
+
+    const sizeSelect = document.createElement('select');
+    sizeSelect.setAttribute('aria-label', 'Sermons per page');
+    for (const n of PAGE_SIZES) sizeSelect.add(new Option(n === 'all' ? 'All' : String(n), String(n)));
+    const sizeLabel = el('label');
+    sizeLabel.append('Per page ', sizeSelect);
+
+    root.append(prev, pageLabel, next, sizeLabel);
+    prev.addEventListener('click', () => goToPage(page - 1));
+    next.addEventListener('click', () => goToPage(page + 1));
+    pageSelect.addEventListener('change', () => goToPage(Number(pageSelect.value)));
+    sizeSelect.addEventListener('change', () => setPageSize(sizeSelect.value === 'all' ? 'all' : Number(sizeSelect.value)));
+    return { root, prev, next, pageLabel, pageSelect, count, sizeSelect };
+  }
+
+  function updatePagers(pages) {
+    const visible = currentList.length > PAGE_SIZES[0];
+    for (const p of pagers) {
+      p.root.hidden = !visible;
+      if (!visible) continue;
+      p.prev.hidden = p.next.hidden = p.pageLabel.hidden = pages <= 1;
+      if (p.pageSelect.options.length !== pages) {
+        p.pageSelect.replaceChildren(...Array.from({ length: pages }, (_, i) => new Option(String(i + 1), String(i))));
+      }
+      p.pageSelect.value = String(page);
+      p.pageSelect.disabled = pages <= 1;
+      p.count.textContent = fmt(pages);
+      p.prev.disabled = page <= 0;
+      p.next.disabled = page >= pages - 1;
+      p.sizeSelect.value = String(pageSize);
+    }
   }
 
   function setList(list, message) {
     currentList = list;
-    shown = PAGE_SIZE;
+    page = 0;
     statusEl.textContent = message;
     if (selected && !list.includes(selected)) clearSelection();
     renderResults();
@@ -707,11 +808,15 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--canyon-red); out
   async function openSermon(s, row) {
     if (!(isNarrow() && app.classList.contains('reading'))) savedScroll = window.scrollY;
     selected = s;
+    const index = currentList.indexOf(s);
+    if (index >= 0 && Math.floor(index / perPage()) !== page) { page = Math.floor(index / perPage()); renderResults(); }
     selectedRow = row || resultsEl.querySelector(`[data-id="${CSS.escape(s.id)}"]`);
     for (const b of resultsEl.querySelectorAll('button[aria-pressed]')) b.setAttribute('aria-pressed', String(b === selectedRow));
 
     const view = new SermonView();
     view.sermon = s;
+    const highlight = highlightRegex(parseQuery(state.search));
+    view.setTitleHighlight(highlight);
     detailEl.replaceChildren(view);
     app.classList.add('reading');
     updateNavigation();
@@ -723,7 +828,7 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--canyon-red); out
     try {
       const text = await getTranscript(s);
       if (selected !== s) return;
-      view.setTranscript(text, highlightRegex(parseQuery(state.search)));
+      view.setTranscript(text, highlight);
     } catch (err) {
       if (selected === s) view.setError('This transcript could not be loaded. Check your connection and try again.');
     }
@@ -733,7 +838,6 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--canyon-red); out
     const index = currentList.indexOf(selected);
     const target = currentList[index + direction];
     if (!target) return;
-    if (index + direction >= shown) { shown = index + direction + 1; renderResults(); }
     openSermon(target);
     requestAnimationFrame(() => detailEl.scrollIntoView({ block: 'start', behavior: 'instant' }));
   }
@@ -763,6 +867,11 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--canyon-red); out
 
   async function start() {
     navigation = makeNavigationShell(detailEl, step);
+    $('#more')?.remove();                      // replaced by the page controls
+    pageSize = loadPageSize();
+    pagers = [makePager(), makePager()];
+    resultsEl.before(pagers[0].root);
+    resultsEl.after(pagers[1].root);
     try {
       const response = await fetch(`${DATA_DIR}/sermons.json`, { cache: 'no-cache' });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -778,7 +887,7 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--canyon-red); out
       byId = new Map(sermons.map((s) => [s.id, s]));
       if (data.generated) $('#last-updated').textContent = `Last updated: ${formatDate(data.generated)}`;
 
-      addSelect('Sort by date', [['newest', 'Newest first'], ['oldest', 'Oldest first']], (v) => { state.sort = v; refresh(); });
+      addSelect('Sort by date', [['oldest', 'Oldest first'], ['newest', 'Newest first']], (v) => { state.sort = v; refresh(); });
       for (const f of FILTERS) {
         const values = data.lookups[f.lookup] || [];
         if (!values.length) continue;
@@ -795,7 +904,6 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--canyon-red); out
         for (const s of selects) if (s.dataset.filter) s.value = '';
         refresh();
       });
-      moreButton.addEventListener('click', () => { shown += PAGE_SIZE; renderResults(); });
       backButton.addEventListener('click', () => {
         app.classList.remove('reading');
         selectedRow?.focus({ preventScroll: true });
