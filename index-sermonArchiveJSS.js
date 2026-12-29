@@ -54,6 +54,55 @@
   }
 
   /* =====================================================================
+   * "Listened" checkmarks: saved only in this browser, never sent anywhere
+   * ===================================================================== */
+  const LISTENED_KEY = 'sermonArchiveListened';
+  let listened = loadListened();
+
+  function loadListened() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(LISTENED_KEY));
+      if (Array.isArray(saved)) return new Set(saved);
+    } catch (err) { /* storage unavailable or unreadable: start empty */ }
+    return new Set();
+  }
+
+  // Updates every checkbox for this sermon, in the list and the reading view.
+  function syncListenedBoxes() {
+    const view = document.querySelector('sermon-view');
+    for (const root of [document, view?.root]) {
+      for (const box of root?.querySelectorAll('input[data-listened]') || []) box.checked = listened.has(box.dataset.listened);
+    }
+  }
+
+  function setListened(id, on) {
+    // Re-read first so marks made in another open tab are not overwritten.
+    try { if (localStorage.getItem(LISTENED_KEY) !== null) listened = loadListened(); } catch (err) { /* keep what we have */ }
+    if (on) listened.add(id); else listened.delete(id);
+    try { localStorage.setItem(LISTENED_KEY, JSON.stringify([...listened])); } catch (err) { /* lasts until the page closes */ }
+    syncListenedBoxes();
+  }
+
+  function listenedBox(sermon, text) {
+    const label = el('label', 'listened-box');
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.dataset.listened = sermon.id;
+    box.checked = listened.has(sermon.id);
+    box.addEventListener('change', () => setListened(sermon.id, box.checked));
+    if (!text) box.setAttribute('aria-label', `Listened to ${sermon.title}`);
+    label.title = 'Listened';
+    label.append(box);
+    if (text) label.append(text);
+    return label;
+  }
+
+  // Keeps other open tabs up to date.
+  addEventListener('storage', (e) => {
+    if (e.key === LISTENED_KEY || e.key === null) { listened = loadListened(); syncListenedBoxes(); }
+  });
+
+  /* =====================================================================
    * Scripture references
    * "James 5:14" finds a sermon on "James 5:13-16"; "1 Cor 11" finds "1 Corinthians 11:27-31".
    * ===================================================================== */
@@ -368,6 +417,8 @@ mark.current { background:#ffc83d; outline:2px solid var(--accent); }
 .controls button { font:inherit; color:var(--ink); background:white; border:1px solid var(--border); border-radius:8px; padding:8px 12px; min-height:44px; cursor:pointer; text-align:left; }
 .controls button[aria-pressed=true] { background:var(--tint); }
 .controls button:disabled { opacity:.45; cursor:default; }
+.listened-box { display:inline-flex; align-items:center; gap:8px; min-height:44px; padding:0 4px; cursor:pointer; }
+.listened-box input { width:20px; height:20px; margin:0; accent-color:var(--accent); }
 .match-status { color:var(--muted); font-size:.95rem; }
 .large-text p:not(.meta) { font-size:1.4rem; line-height:1.65; }
 button:focus-visible, a:focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
@@ -446,7 +497,7 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--accent); outline
       const print = el('button', '', 'Print sermon');
       print.type = 'button';
       print.addEventListener('click', () => window.print());
-      controls.append(large, print);
+      controls.append(listenedBox(s, 'Listened'), large, print);
       a.append(controls);
 
       this.matchBar = el('div', 'controls');
@@ -588,7 +639,7 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--accent); outline
   const filtersDetails = filterSummary.closest('details');
 
   const WELCOME = 'Select a sermon to read its transcript.';
-  const state = { search: '', scripture: '', sort: 'oldest', pastor: '', church: '', series: '', category: '' };
+  const state = { search: '', scripture: '', sort: 'oldest', pastor: '', church: '', series: '', category: '', listened: '' };
   const FILTERS = [
     { key: 'pastor', label: 'Pastor', lookup: 'pastors' },
     { key: 'church', label: 'Church', lookup: 'churches' },
@@ -628,6 +679,7 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--accent); outline
       (!state.church || s.church === state.church) &&
       (!state.series || s.series === state.series) &&
       (!state.category || s.category === state.category) &&
+      (!state.listened || listened.has(s.id) === (state.listened === 'yes')) &&
       (!scriptureMatch || scriptureMatch(s)));
   }
 
@@ -641,7 +693,7 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--accent); outline
   }
 
   function updateFilterChrome() {
-    const active = FILTERS.filter((f) => state[f.key]).length;
+    const active = FILTERS.filter((f) => state[f.key]).length + (state.listened ? 1 : 0);
     filterSummary.textContent = active ? `Filters (${active} active)` : 'Filters';
     clearButton.hidden = !(active || state.search.trim() || state.scripture.trim());
   }
@@ -669,7 +721,9 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--accent); outline
     }
     button.addEventListener('click', () => openSermon(s, button));
     if (s === selected) selectedRow = button;
-    return button;
+    const item = el('div', 'sermon-item');
+    item.append(listenedBox(s), button);
+    return item;
   }
 
   // How many sermons one page holds ("All" = the whole list on a single page).
@@ -905,10 +959,13 @@ nav.pager:not(#_)[hidden], nav.pager:not(#_) [hidden] { display:none; }
         selects[selects.length - 1].dataset.filter = f.key;
       }
 
+      addSelect('Listened', [['', 'All'], ['yes', 'Listened'], ['no', 'Not listened']], (v) => { state.listened = v; refresh(); })
+        .dataset.filter = 'listened';
+
       searchInput.addEventListener('input', debounce(() => { state.search = searchInput.value; refresh(); }, 300));
       scriptureInput.addEventListener('input', debounce(() => { state.scripture = scriptureInput.value; refresh(); }, 150));
       clearButton.addEventListener('click', () => {
-        Object.assign(state, { search: '', scripture: '', pastor: '', church: '', series: '', category: '' });
+        Object.assign(state, { search: '', scripture: '', pastor: '', church: '', series: '', category: '', listened: '' });
         searchInput.value = '';
         scriptureInput.value = '';
         for (const s of selects) if (s.dataset.filter) s.value = '';

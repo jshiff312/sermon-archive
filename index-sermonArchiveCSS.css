@@ -10,3 +10,9 @@ mark{color:inherit;background:#ffe08a;border-radius:3px;padding:0 1px}
 #more[hidden]{display:none}
 .welcome{margin:0}
 @media screen and (width>=751px){.search-pair{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* "Listened" checkboxes in the sermon list */
+.sermon-item{display:flex;align-items:stretch;border-bottom:1px solid var(--tint)}
+.sermon-item .sermon-row{flex:1;min-width:0;border-bottom:0}
+.sermon-item .listened-box{display:flex;flex:none;align-items:center;justify-content:center;width:44px;margin:0;cursor:pointer}
+.sermon-item .listened-box input{width:20px;height:20px;margin:0;accent-color:var(--accent)}
